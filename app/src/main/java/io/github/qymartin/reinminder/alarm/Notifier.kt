@@ -144,9 +144,6 @@ object Notifier {
             b.setAutoCancel(true)
             b.addAction(0, c.getString(R.string.action_snooze, snooze), actionIntent(c, ActionReceiver.ACTION_SNOOZE, e.id))
         }
-        if (e.notes.isNotBlank()) {
-            b.setStyle(NotificationCompat.BigTextStyle().bigText(text + "\n" + e.notes))
-        }
         return b.build()
     }
 

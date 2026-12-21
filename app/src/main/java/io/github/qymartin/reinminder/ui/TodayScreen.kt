@@ -67,7 +67,9 @@ fun TodayScreen(events: List<Event>, onOpen: (Long) -> Unit, selectedId: Long, m
     var showDone by rememberSaveable { mutableStateOf(false) }
 
     val overdue = events.filter { it.isOverdue(now) }.sortedWith(eventOrder)
-    val pending = events.filter { !it.done && !it.isOverdue(now) && it.shownDate() == today }.sortedWith(eventOrder)
+    // Undated main tasks belong to every day: at the top of today.
+    val pending = events.filter { !it.done && !it.isOverdue(now) && (it.undated || it.shownDate() == today) }
+        .sortedWith(compareBy<Event> { !it.undated }.then(eventOrder))
     // "完成并删除" today: struck through until midnight.
     val struck = events.filter { it.done && it.purge && it.lastDoneOn == today }.sortedWith(eventOrder)
     // Everything "完成并存档", latest first, in the folded 已完成 list.
@@ -139,7 +141,7 @@ fun TodayScreen(events: List<Event>, onOpen: (Long) -> Unit, selectedId: Long, m
                     }
                     pending.forEachIndexed { i, e ->
                         if (i > 0) RowDivider()
-                        val time = e.shownTime()
+                        val time = if (e.undated) null else e.shownTime()
                         val soon = time != null && Duration.between(now, today.atTime(time)).toMinutes() in 0..60
                         EventLine(
                             modifier = Modifier.nestDrag(drag, "p${e.id}", e),
@@ -147,7 +149,7 @@ fun TodayScreen(events: List<Event>, onOpen: (Long) -> Unit, selectedId: Long, m
                             meta = "",
                                 topic = topics.nameOf(e.topic),
                                 tail = Fmt.metaTail(e, en),
-                            time = Fmt.timeOrAllDay(time, en),
+                            time = if (e.undated) "" else Fmt.timeOrAllDay(time, en),
                             done = e.id in archiving,
                             strike = false,
                             ringColor = if (soon) Amber else Muted,
@@ -165,7 +167,7 @@ fun TodayScreen(events: List<Event>, onOpen: (Long) -> Unit, selectedId: Long, m
                         EventLine(
                             title = e.title,
                             meta = "",
-                            time = Fmt.timeOrAllDay(e.lastDoneTime ?: e.shownTime(), en),
+                            time = if (e.undated) "" else Fmt.timeOrAllDay(e.lastDoneTime ?: e.shownTime(), en),
                             done = true,
                             strike = true,
                             ringColor = Muted,
@@ -234,7 +236,7 @@ fun TodayScreen(events: List<Event>, onOpen: (Long) -> Unit, selectedId: Long, m
                         RowDivider()
                         EventLine(
                             title = e.title,
-                            meta = Fmt.day(e.shownDate(), today, en),
+                            meta = if (e.undated) stringResource(R.string.no_date) else Fmt.day(e.shownDate(), today, en),
                             topic = topics.nameOf(e.topic),
                             tail = Fmt.metaTail(e, en),
                             time = e.lastDoneOn?.let { stringResource(R.string.done_on, Fmt.day(it, today, en)) } ?: "",

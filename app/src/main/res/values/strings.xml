@@ -32,7 +32,8 @@
     <string name="postponed_from">已从 %1$s 推迟</string>
     <string name="alarm_style">闹钟式提醒</string>
     <string name="alarm_style_note">到时间后每 10 分钟提醒一次，直到完成或改时间</string>
-    <string name="notes">备注</string>
+    <string name="notes">描述</string>
+    <string name="notes_optional">描述（可选）</string>
     <string name="delete">删除</string>
     <string name="delete_title">删除事件？</string>
     <string name="delete_text">“%1$s”会被删除，它的提醒也会取消。</string>
@@ -126,4 +127,8 @@
     <string name="every_10_min">到时间后每 10 分钟</string>
     <string name="detach_named">把「%1$s」移出</string>
     <string name="detach_text">它会变回独立的任务，不会被删除。</string>
+    <string name="no_date">无日期</string>
+    <string name="undated_switch">不设日期和时间</string>
+    <string name="undated_switch_note">有子任务时才能用。每天显示在“今天”最上面，不会提醒</string>
+    <string name="undated_detail">没有日期和时间，每天显示在“今天”最上面，不会提醒</string>
 </resources>

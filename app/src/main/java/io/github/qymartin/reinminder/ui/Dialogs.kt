@@ -116,6 +116,7 @@ fun PasswordDialog(title: String, twice: Boolean, error: String?, onDismiss: () 
 fun CompleteDialog(
     title: String,
     repeating: Boolean,
+    canPostpone: Boolean = true,
     onDismiss: () -> Unit,
     onPostpone: () -> Unit,
     onArchive: () -> Unit,
@@ -127,7 +128,7 @@ fun CompleteDialog(
         title = { Text(title, maxLines = 2) },
         text = {
             Column {
-                MenuRow(stringResource(R.string.postpone_tomorrow), null, onPostpone)
+                if (canPostpone) MenuRow(stringResource(R.string.postpone_tomorrow), null, onPostpone)
                 if (repeating) {
                     MenuRow(stringResource(R.string.done_once), stringResource(R.string.done_once_note), onArchive)
                 } else {
@@ -175,6 +176,7 @@ fun CompleteFlow(e: io.github.qymartin.reinminder.data.Event, onClose: () -> Uni
         CompleteDialog(
             title = e.title,
             repeating = e.repeat != io.github.qymartin.reinminder.data.Repeat.NONE,
+            canPostpone = !e.undated,
             onDismiss = onClose,
             onPostpone = { onClose(); io.github.qymartin.reinminder.alarm.Repo.postponeToTomorrow(ctx, e.id) },
             onArchive = { if (open.isEmpty()) run("archive") else pending = "archive" },

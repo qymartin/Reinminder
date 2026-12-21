@@ -48,6 +48,8 @@ object Alarms {
         val prefs = Prefs(ctx)
         val store = EventStore.get(ctx)
         store.purge(LocalDate.now())
+        // After a purge, a move or a delete, an undated main task may have lost its last subtask.
+        store.dateChildless(LocalDateTime.now())
         for (key in prefs.scheduled) {
             val id = key.substringBefore('/').toLongOrNull() ?: continue
             pending(ctx, key, id, PendingIntent.FLAG_NO_CREATE)?.let { am.cancel(it); it.cancel() }
@@ -76,7 +78,7 @@ object Alarms {
             }
             // Important: pin it from its first reminder (normally a reminder alarm already fires then).
             val at = e.firstReminder()
-            if (e.important && at.isAfter(now) && at !in moments && at != nag) {
+            if (e.important && !e.undated && at.isAfter(now) && at !in moments && at != nag) {
                 val key = "${e.id}/pin"
                 pending(ctx, key, e.id, PendingIntent.FLAG_UPDATE_CURRENT, pinOnly = true)?.let {
                     set(ctx, am, at.atZone(zone).toInstant().toEpochMilli(), it)

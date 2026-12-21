@@ -4,6 +4,7 @@ import io.github.qymartin.reinminder.data.Event
 import io.github.qymartin.reinminder.data.Repeat
 import io.github.qymartin.reinminder.logic.advanced
 import io.github.qymartin.reinminder.logic.archived
+import io.github.qymartin.reinminder.logic.datedWhenChildless
 import io.github.qymartin.reinminder.logic.doneAndDeleted
 import io.github.qymartin.reinminder.logic.nextNag
 import io.github.qymartin.reinminder.logic.pinnedAt
@@ -128,5 +129,41 @@ class EventLogicTest {
         // Postponed to tomorrow: unpinned until then.
         val moved = e.copy(postponedTo = LocalDateTime.of(2026, 11, 22, 13, 0))
         assertFalse(moved.pinnedAt(LocalDateTime.of(2026, 11, 21, 14, 0)))
+    }
+
+    @Test fun undatedMainTask() {
+        val now = LocalDateTime.of(2026, 12, 20, 14, 20)
+        val main = ev(LocalDate.of(2026, 11, 1), LocalTime.of(8, 0), reminders = listOf(0)).copy(undated = true, important = true, alarmStyle = true)
+        // Never reminds, never overdue, never pinned or nagging.
+        assertTrue(main.reminderMoments().isEmpty())
+        assertFalse(main.isOverdue(now))
+        assertFalse(main.pinnedAt(now))
+        assertEquals(null, main.nextNag(now))
+        // Occurs on today only.
+        val today = now.toLocalDate()
+        assertEquals(listOf(today), main.occurrences(today, today.plusDays(60), today = today))
+        assertTrue(main.occurrences(today.plusDays(1), today.plusDays(7), today = today).isEmpty())
+        assertTrue(main.occurrences(today, today.plusDays(7)).isEmpty())
+    }
+
+    @Test fun undatedGetsADateWithoutSubtasks() {
+        val main = ev(LocalDate.of(2026, 11, 1), null).copy(id = 1, undated = true)
+        val sub = ev(LocalDate.of(2026, 12, 21), LocalTime.of(10, 0)).copy(id = 2, parentId = 1)
+        val now = LocalDateTime.of(2026, 12, 20, 14, 20)
+        // With a subtask (done ones count too): unchanged.
+        assertEquals(listOf(main, sub), datedWhenChildless(listOf(main, sub), now))
+        assertEquals(listOf(main, sub.copy(done = true)), datedWhenChildless(listOf(main, sub.copy(done = true)), now))
+        // Without: the next full hour, reminded at that time.
+        val fixed = datedWhenChildless(listOf(main), now).single()
+        assertFalse(fixed.undated)
+        assertEquals(LocalDate.of(2026, 12, 20), fixed.date)
+        assertEquals(LocalTime.of(15, 0), fixed.time)
+        assertEquals(listOf(0), fixed.reminders)
+        // The midnight clean-up never sets a time in the night.
+        val night = datedWhenChildless(listOf(main), LocalDateTime.of(2026, 12, 21, 0, 1)).single()
+        assertEquals(LocalDateTime.of(2026, 12, 21, 9, 0), night.date.atTime(night.time))
+        // Late evening: the next hour is tomorrow.
+        val late = datedWhenChildless(listOf(main), LocalDateTime.of(2026, 12, 20, 23, 30)).single()
+        assertEquals(LocalDateTime.of(2026, 12, 21, 9, 0), late.date.atTime(late.time))
     }
 }

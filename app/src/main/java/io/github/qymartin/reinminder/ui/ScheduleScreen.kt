@@ -96,7 +96,7 @@ fun ScheduleScreen(events: List<Event>, onOpen: (Long) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         if (mode == 1) {
-            val occ = occurrencesIn(events, monthStart, monthEnd)
+            val occ = occurrencesIn(events, monthStart, monthEnd, today)
             val byDay = occ.groupBy { it.date }
             val repeating = occ.map { it.event }.distinctBy { it.id }.count { it.repeat != Repeat.NONE }
             item {
@@ -191,7 +191,7 @@ fun ScheduleScreen(events: List<Event>, onOpen: (Long) -> Unit) {
             val end = today.plusDays(60)
             // Filters: only important, and/or one topic.
             val shown = events.filter { (!onlyImportant || it.important) && (topicFilter == null || it.topic == topicFilter) }
-            val occ = occurrencesIn(shown, today, end)
+            val occ = occurrencesIn(shown, today, end, today)
             val overdue = shown.filter { it.isOverdue(now) }
             item {
                 val sub = if (en) "Next 60 days · ${occ.size}" else "未来 60 天 · ${occ.size} 项"
@@ -222,11 +222,12 @@ fun ScheduleScreen(events: List<Event>, onOpen: (Long) -> Unit) {
     }
 }
 
-private fun occurrencesIn(events: List<Event>, from: LocalDate, to: LocalDate): List<Occ> =
-    events.flatMap { e -> e.occurrences(from, to).map { Occ(e, it) } }
-        .sortedWith(compareBy<Occ>({ it.date.toEpochDay() }, { !it.event.important }, { timeOf(it) != null }, { timeOf(it) }, { it.event.id }))
+/** Undated main tasks show on today, at the top of the day. */
+private fun occurrencesIn(events: List<Event>, from: LocalDate, to: LocalDate, today: LocalDate): List<Occ> =
+    events.flatMap { e -> e.occurrences(from, to, today = today).map { Occ(e, it) } }
+        .sortedWith(compareBy<Occ>({ it.date.toEpochDay() }, { !it.event.undated }, { !it.event.important }, { timeOf(it) != null }, { timeOf(it) }, { it.event.id }))
 
-private fun timeOf(o: Occ) = if (o.date == o.event.shownDate()) o.event.shownTime() else o.event.time
+private fun timeOf(o: Occ) = if (o.event.undated) null else if (o.date == o.event.shownDate()) o.event.shownTime() else o.event.time
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -327,7 +328,7 @@ private fun OccList(list: List<Occ>, en: Boolean, today: LocalDate, onOpen: (Lon
                     )
                 }
                 Spacer(Modifier.width(8.dp))
-                Text(Fmt.timeOrAllDay(timeOf(o), en), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color(0xFFC9CDD6))
+                Text(if (o.event.undated) "" else Fmt.timeOrAllDay(timeOf(o), en), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color(0xFFC9CDD6))
             }
         }
     }

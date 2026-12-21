@@ -104,7 +104,10 @@ fun DetailScreen(
             }
 
             // One card: when it is, how it repeats, when it reminds.
-            SectionCard {
+            if (e.undated) SectionCard {
+                LabelTitle(stringResource(R.string.reminder))
+                Text(stringResource(R.string.undated_detail), fontSize = 15.sp, color = Text2, lineHeight = 22.sp)
+            } else SectionCard {
                 LabelTitle(stringResource(R.string.reminder))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(Fmt.date(e.shownDate(), en, today), fontSize = 17.sp, fontWeight = FontWeight.Medium, color = Text1, modifier = Modifier.weight(1f))
@@ -131,6 +134,14 @@ fun DetailScreen(
                 }
                 if (e.alarmStyle) {
                     KeyValueRow(stringResource(R.string.alarm_style), stringResource(R.string.every_10_min), valueColor = Text2)
+                }
+            }
+
+            // Description: under the reminder card, above subtasks; only when filled in.
+            if (e.notes.isNotBlank()) {
+                SectionCard {
+                    LabelTitle(stringResource(R.string.notes))
+                    Text(e.notes, fontSize = 15.sp, color = Text2, lineHeight = 24.sp)
                 }
             }
 
@@ -161,12 +172,6 @@ fun DetailScreen(
                 }
             }
 
-            if (e.notes.isNotBlank()) {
-                SectionCard {
-                    LabelTitle(stringResource(R.string.notes))
-                    Text(e.notes, fontSize = 15.sp, color = Text2, lineHeight = 24.sp)
-                }
-            }
             Spacer(Modifier.height(8.dp))
         }
 
@@ -180,7 +185,8 @@ fun DetailScreen(
                     Text(stringResource(R.string.restore), fontWeight = FontWeight.Bold)
                 }
             } else {
-                OutlinedButton(onClick = { Repo.postponeToTomorrow(ctx, e.id) }, modifier = Modifier.weight(1f).height(48.dp)) {
+                // An undated task has no day to move.
+                if (!e.undated) OutlinedButton(onClick = { Repo.postponeToTomorrow(ctx, e.id) }, modifier = Modifier.weight(1f).height(48.dp)) {
                     Text(stringResource(R.string.postpone_tomorrow))
                 }
                 Button(onClick = { showComplete = true }, modifier = Modifier.weight(1f).height(48.dp)) {

@@ -103,10 +103,11 @@ fun App(openRequest: Long?, onOpenHandled: () -> Unit) {
         editJson = Codec.toJson(e).toString()
         editIsNew = isNew
     }
-    // A new subtask starts at its main task's date and time, with its topic.
+    // A new subtask starts at its main task's date and time (an undated one: the next full hour), with its topic.
     val addSubtask: (Event) -> Unit = { parent ->
         val base = newEvent(store.newId(), LocalDateTime.now())
-        startEdit(base.copy(parentId = parent.id, topic = parent.topic, anchor = parent.date, date = parent.date, time = parent.time ?: base.time), true)
+        val from = if (parent.undated) base else parent
+        startEdit(base.copy(parentId = parent.id, topic = parent.topic, anchor = from.date, date = from.date, time = from.time ?: base.time), true)
     }
 
     CompositionLocalProvider(LocalNow provides now, LocalTopics provides topicNames, LocalTitles provides titles) {

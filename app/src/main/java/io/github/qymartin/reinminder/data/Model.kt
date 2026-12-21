@@ -41,6 +41,11 @@ data class Event(
     val alarmStyle: Boolean = false,
     val notes: String = "",
     /**
+     * A main task with no date or time (1.6). Only allowed while it has subtasks: it is listed at the top of
+     * today every day, never reminds and is never overdue. [date] and [time] are kept but not used.
+     */
+    val undated: Boolean = false,
+    /**
      * Completed (non-repeating events only; a repeating event moves to its next date and leaves a
      * completed one-off copy behind). Completed events are archived ("已完成") unless [purge].
      */

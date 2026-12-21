@@ -31,7 +31,8 @@
     <string name="postponed_from">Postponed from %1$s</string>
     <string name="alarm_style">Alarm-style reminder</string>
     <string name="alarm_style_note">After the event time, reminds you every 10 minutes until it is done or moved</string>
-    <string name="notes">Notes</string>
+    <string name="notes">Description</string>
+    <string name="notes_optional">Description (optional)</string>
     <string name="delete">Delete</string>
     <string name="delete_title">Delete event?</string>
     <string name="delete_text">“%1$s” will be deleted and its reminders cancelled.</string>
@@ -125,4 +126,8 @@
     <string name="every_10_min">Every 10 min after the time</string>
     <string name="detach_named">Remove “%1$s”</string>
     <string name="detach_text">It becomes a task of its own; nothing is deleted.</string>
+    <string name="no_date">No date</string>
+    <string name="undated_switch">No date or time</string>
+    <string name="undated_switch_note">Only while it has subtasks. Shown at the top of Today every day, never reminds</string>
+    <string name="undated_detail">No date or time: shown at the top of Today every day, never reminds</string>
 </resources>

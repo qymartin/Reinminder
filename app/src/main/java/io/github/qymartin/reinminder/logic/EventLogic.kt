@@ -24,14 +24,14 @@ fun Event.moment(): LocalDateTime = postponedTo ?: date.atTime(time ?: ALL_DAY_R
 
 /** Moments at which this occurrence notifies, sorted, without duplicates. */
 fun Event.reminderMoments(): List<LocalDateTime> {
-    if (done) return emptyList()
+    if (done || undated) return emptyList()
     postponedTo?.let { return listOf(it) }
     val ref = date.atTime(time ?: ALL_DAY_REF)
     return reminders.map { ref.minusMinutes(it.toLong()) }.distinct().sortedWith(compareBy<LocalDateTime> { it })
 }
 
 fun Event.isOverdue(now: LocalDateTime): Boolean {
-    if (done) return false
+    if (done || undated) return false
     return if (isAllDay()) shownDate().isBefore(now.toLocalDate()) else moment().isBefore(now)
 }
 
@@ -91,7 +91,7 @@ fun Event.advanced(today: LocalDate): Event {
 
 /** Alarm-style: the next "again" reminder (event time, then every 10 minutes) after [now]. */
 fun Event.nextNag(now: LocalDateTime): LocalDateTime? {
-    if (!alarmStyle || done) return null
+    if (!alarmStyle || done || undated) return null
     val m = moment()
     if (m.isAfter(now)) return m
     val steps = Duration.between(m, now).toMinutes() / NAG_MINUTES + 1
@@ -111,7 +111,7 @@ fun Event.firstReminder(): LocalDateTime {
  * Important, not yet done, and its first reminder has come: kept as a pinned notification that
  * "clear all" can't remove, until it is completed or moved later.
  */
-fun Event.pinnedAt(now: LocalDateTime): Boolean = important && !done && !firstReminder().isAfter(now)
+fun Event.pinnedAt(now: LocalDateTime): Boolean = important && !done && !undated && !firstReminder().isAfter(now)
 
 fun Event.postponed(to: LocalDateTime): Event = copy(postponedTo = to, done = false)
 
@@ -121,9 +121,13 @@ fun Event.postponedToTomorrow(now: LocalDateTime): Event {
     return postponed(base.atTime(shownTime() ?: ALL_DAY_REF))
 }
 
-/** Dates on which this event occurs between [from] and [to] (inclusive), starting at its current occurrence. */
-fun Event.occurrences(from: LocalDate, to: LocalDate, limit: Int = 400): List<LocalDate> {
+/**
+ * Dates on which this event occurs between [from] and [to] (inclusive), starting at its current occurrence.
+ * An undated main task occurs on [today] only (none when [today] is not given).
+ */
+fun Event.occurrences(from: LocalDate, to: LocalDate, limit: Int = 400, today: LocalDate? = null): List<LocalDate> {
     if (done) return emptyList()
+    if (undated) return if (today != null && !today.isBefore(from) && !today.isAfter(to)) listOf(today) else emptyList()
     val out = ArrayList<LocalDate>()
     val first = shownDate()
     if (!first.isBefore(from) && !first.isAfter(to)) out.add(first)
@@ -138,6 +142,25 @@ fun Event.occurrences(from: LocalDate, to: LocalDate, limit: Int = 400): List<Lo
 
 /** Events ordered the way lists show them: earlier days first; on a day, important first, then by time. */
 val eventOrder: Comparator<Event> = compareBy<Event>({ it.shownDate() }, { !it.important }, { it.shownTime() != null }, { it.shownTime() }, { it.id })
+
+/**
+ * An undated main task whose last subtask was moved out or deleted gets a date again: the next full hour
+ * (never before 09:00, so a midnight clean-up doesn't ring at night), reminded at that time. Everything else is returned as it is.
+ */
+fun datedWhenChildless(list: List<Event>, now: LocalDateTime): List<Event> {
+    val parents = list.mapNotNullTo(HashSet()) { it.parentId }
+    return list.map { e ->
+        if (!e.undated || e.id in parents) e
+        else {
+            val next = now.plusHours(1).withMinute(0).withSecond(0).withNano(0)
+            val at = if (next.toLocalTime().isBefore(ALL_DAY_REF)) next.toLocalDate().atTime(ALL_DAY_REF) else next
+            e.copy(
+                undated = false, date = at.toLocalDate(), anchor = at.toLocalDate(), time = at.toLocalTime(),
+                repeat = Repeat.NONE, interval = 1, reminders = listOf(0), postponedTo = null,
+            )
+        }
+    }
+}
 
 /** The later of two dates (kotlin's maxOf does not accept java.time dates). */
 fun later(a: LocalDate, b: LocalDate): LocalDate = if (a.isAfter(b)) a else b

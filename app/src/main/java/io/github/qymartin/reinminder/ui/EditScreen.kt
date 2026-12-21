@@ -63,9 +63,10 @@ private const val AT_TIME = 0
 private val CUSTOM_UNITS = listOf(Repeat.DAILY, Repeat.WEEKLY, Repeat.MONTHLY)
 
 /**
- * New / edit event, one page, top to bottom: content, time (date, time, repeat), reminder
+ * New / edit event, one page, top to bottom: content, optional description, time (date, time, repeat), reminder
  * (at the time, unless 24 h / 12 h / 1 h before or a custom date and time is picked), topic, important, alarm-style.
- * Field state is saveable, so rotating or unfolding keeps unsaved edits.
+ * A main task with subtasks can have no date or time ("不设日期和时间"): then the time, reminder and alarm-style
+ * fields are hidden. Field state is saveable, so rotating or unfolding keeps unsaved edits.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -77,12 +78,21 @@ fun EditScreen(initial: Event, isNew: Boolean, onClose: () -> Unit, onDeleted: (
     val topicStore = remember { TopicStore.get(ctx) }
     val topics by topicStore.topics.collectAsState()
 
-    val startTime = initial.shownTime() ?: ALL_DAY_REF
-    val startMoment = initial.shownDate().atTime(startTime)
+    // Only an existing main task that has subtasks may be undated.
+    val canBeUndated = remember(initial.id) {
+        !isNew && initial.parentId == null &&
+            io.github.qymartin.reinminder.data.EventStore.get(ctx).all().any { it.parentId == initial.id }
+    }
+    // An undated task's stored date is stale: offer the next full hour when a date is set again.
+    val startMoment = if (initial.undated) now.plusHours(1).withMinute(0).withSecond(0).withNano(0)
+        else initial.shownDate().atTime(initial.shownTime() ?: ALL_DAY_REF)
+    val startTime = startMoment.toLocalTime()
     val firstOffset = initial.reminders.maxOrNull() ?: AT_TIME
 
     var title by rememberSaveable { mutableStateOf(initial.title) }
-    var dateDay by rememberSaveable { mutableStateOf(initial.shownDate().toEpochDay()) }
+    var notes by rememberSaveable { mutableStateOf(initial.notes) }
+    var undated by rememberSaveable { mutableStateOf(initial.undated && canBeUndated) }
+    var dateDay by rememberSaveable { mutableStateOf(startMoment.toLocalDate().toEpochDay()) }
     var timeText by rememberSaveable { mutableStateOf(startTime.toString()) }
     var repeatKey by rememberSaveable { mutableStateOf(initial.repeat.key) }
     var customRepeat by rememberSaveable { mutableStateOf(initial.interval > 1) }
@@ -102,7 +112,7 @@ fun EditScreen(initial: Event, isNew: Boolean, onClose: () -> Unit, onDeleted: (
     val interval = if (customRepeat && repeat != Repeat.NONE) intervalN else 1
     val customAt = LocalDateTime.parse(customText)
     val offset = if (reminderMode == CUSTOM) Duration.between(customAt, moment).toMinutes().toInt() else reminderMode
-    val customAfterEvent = reminderMode == CUSTOM && offset < 0
+    val customAfterEvent = !undated && reminderMode == CUSTOM && offset < 0
     // Words like "周五下午3点" or "#健康" in the content can fill the fields with one tap.
     val parsed = remember(title, now) { QuickParser.parse(title, now) }
     val hasSuggestion = parsed.title != title.trim() &&
@@ -110,23 +120,25 @@ fun EditScreen(initial: Event, isNew: Boolean, onClose: () -> Unit, onDeleted: (
 
     fun built(newDate: LocalDate, newTime: LocalTime) = initial.copy(
         title = title.trim(),
+        notes = notes.trim(),
         topic = topicId,
         anchor = if (repeat == Repeat.NONE || newDate != initial.date || repeat != initial.repeat || interval != initial.interval) newDate else initial.anchor,
         date = newDate,
         time = newTime,
-        repeat = repeat,
-        interval = interval,
+        repeat = if (undated) Repeat.NONE else repeat,
+        interval = if (undated) 1 else interval,
         reminders = listOf(offset),
         important = important,
-        alarmStyle = alarmStyle,
+        alarmStyle = alarmStyle && !undated,
+        undated = undated,
         postponedTo = null,
         done = if (newDate != initial.date || newTime != initial.time) false else initial.done,
     )
 
-    val whenChanged = date != initial.shownDate() || time != initial.shownTime()
+    val whenChanged = undated != initial.undated || date != initial.shownDate() || time != initial.shownTime()
 
     fun save() {
-        if (!isNew && initial.repeat != Repeat.NONE && repeat != Repeat.NONE && whenChanged) {
+        if (!isNew && !undated && !initial.undated && initial.repeat != Repeat.NONE && repeat != Repeat.NONE && whenChanged) {
             askScope = true
             return
         }
@@ -141,6 +153,7 @@ fun EditScreen(initial: Event, isNew: Boolean, onClose: () -> Unit, onDeleted: (
     }
 
     fun applySuggestion() {
+        if (parsed.date != null || parsed.time != null) undated = false
         parsed.date?.let { dateDay = it.toEpochDay() }
         parsed.time?.let { timeText = it.toString() }
         parsed.repeat?.let { r ->
@@ -207,61 +220,75 @@ fun EditScreen(initial: Event, isNew: Boolean, onClose: () -> Unit, onDeleted: (
                 )
             }
 
+            // Optional details, kept as typed: date words in here are not detected.
+            OutlinedTextField(
+                value = notes, onValueChange = { notes = it },
+                label = { Text(stringResource(R.string.notes_optional)) },
+                minLines = 2,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
             // 2. Time
             SectionCard {
                 LabelTitle(stringResource(R.string.time))
-                KeyValueRow(stringResource(R.string.date), Fmt.date(date, en, today), valueColor = Accent) {
-                    pickDate(date) { dateDay = it.toEpochDay() }
+                if (canBeUndated) {
+                    SwitchRow(stringResource(R.string.undated_switch), stringResource(R.string.undated_switch_note), undated, onChange = { undated = it })
+                    if (!undated) RowDivider()
                 }
-                KeyValueRow(stringResource(R.string.time_of_day), Fmt.time(time, en), valueColor = Accent) {
-                    pickTime(time) { timeText = it.toString() }
-                }
-                Text(stringResource(R.string.repeat), fontSize = 15.sp, color = Text1)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Repeat.entries.forEach { r ->
+                if (!undated) {
+                    KeyValueRow(stringResource(R.string.date), Fmt.date(date, en, today), valueColor = Accent) {
+                        pickDate(date) { dateDay = it.toEpochDay() }
+                    }
+                    KeyValueRow(stringResource(R.string.time_of_day), Fmt.time(time, en), valueColor = Accent) {
+                        pickTime(time) { timeText = it.toString() }
+                    }
+                    Text(stringResource(R.string.repeat), fontSize = 15.sp, color = Text1)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Repeat.entries.forEach { r ->
+                            FilterChip(
+                                selected = !customRepeat && r == repeat,
+                                onClick = { repeatKey = r.key; customRepeat = false },
+                                label = { Text(Fmt.repeatShort(r, en) ?: Fmt.repeat(Repeat.NONE, date, en)) },
+                                colors = chipColors(),
+                            )
+                        }
                         FilterChip(
-                            selected = !customRepeat && r == repeat,
-                            onClick = { repeatKey = r.key; customRepeat = false },
-                            label = { Text(Fmt.repeatShort(r, en) ?: Fmt.repeat(Repeat.NONE, date, en)) },
+                            selected = customRepeat && repeat != Repeat.NONE,
+                            onClick = {
+                                customRepeat = true
+                                if (repeat !in CUSTOM_UNITS) repeatKey = Repeat.WEEKLY.key
+                            },
+                            label = { Text(stringResource(R.string.custom)) },
                             colors = chipColors(),
                         )
                     }
-                    FilterChip(
-                        selected = customRepeat && repeat != Repeat.NONE,
-                        onClick = {
-                            customRepeat = true
-                            if (repeat !in CUSTOM_UNITS) repeatKey = Repeat.WEEKLY.key
-                        },
-                        label = { Text(stringResource(R.string.custom)) },
-                        colors = chipColors(),
-                    )
-                }
-                if (customRepeat && repeat != Repeat.NONE) {
-                    // 每 [−] N [+] 日 / 周 / 月
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.every), fontSize = 15.sp, color = Text1)
-                        IconButton(onClick = { if (intervalN > 1) intervalN-- }) {
-                            Text("−", fontSize = 22.sp, color = Accent)
-                        }
-                        Text("$intervalN", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Text1)
-                        IconButton(onClick = { if (intervalN < 99) intervalN++ }) {
-                            Text("+", fontSize = 22.sp, color = Accent)
-                        }
-                        Spacer(Modifier.width(4.dp))
-                        CUSTOM_UNITS.forEach { u ->
-                            FilterChip(
-                                selected = repeat == u, onClick = { repeatKey = u.key },
-                                label = { Text(stringResource(unitLabel(u))) }, colors = chipColors(),
-                                modifier = Modifier.padding(end = 6.dp),
-                            )
+                    if (customRepeat && repeat != Repeat.NONE) {
+                        // 每 [−] N [+] 日 / 周 / 月
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.every), fontSize = 15.sp, color = Text1)
+                            IconButton(onClick = { if (intervalN > 1) intervalN-- }) {
+                                Text("−", fontSize = 22.sp, color = Accent)
+                            }
+                            Text("$intervalN", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Text1)
+                            IconButton(onClick = { if (intervalN < 99) intervalN++ }) {
+                                Text("+", fontSize = 22.sp, color = Accent)
+                            }
+                            Spacer(Modifier.width(4.dp))
+                            CUSTOM_UNITS.forEach { u ->
+                                FilterChip(
+                                    selected = repeat == u, onClick = { repeatKey = u.key },
+                                    label = { Text(stringResource(unitLabel(u))) }, colors = chipColors(),
+                                    modifier = Modifier.padding(end = 6.dp),
+                                )
+                            }
                         }
                     }
+                    if (repeat != Repeat.NONE) Text(Fmt.repeat(repeat, date, en, interval), fontSize = 12.sp, color = Text3)
                 }
-                if (repeat != Repeat.NONE) Text(Fmt.repeat(repeat, date, en, interval), fontSize = 12.sp, color = Text3)
             }
 
-            // 3. Reminder
-            SectionCard {
+            // 3. Reminder (none for an undated task)
+            if (!undated) SectionCard {
                 LabelTitle(stringResource(R.string.reminder))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     // Nothing picked = remind at the event time.
@@ -315,8 +342,10 @@ fun EditScreen(initial: Event, isNew: Boolean, onClose: () -> Unit, onDeleted: (
             // 5. Important
             SectionCard {
                 SwitchRow(stringResource(R.string.important), stringResource(R.string.important_note), important, onChange = { important = it })
-                RowDivider()
-                SwitchRow(stringResource(R.string.alarm_style), stringResource(R.string.alarm_style_note), alarmStyle, onChange = { alarmStyle = it })
+                if (!undated) {
+                    RowDivider()
+                    SwitchRow(stringResource(R.string.alarm_style), stringResource(R.string.alarm_style_note), alarmStyle, onChange = { alarmStyle = it })
+                }
             }
             Spacer(Modifier.height(8.dp))
         }

@@ -22,6 +22,12 @@ Design decisions live in the claude.ai Project "Calendar" (doc `claude/Reinminde
 - Pinned (1.5): important + not done + first reminder reached (`pinnedAt`, `firstReminder`) -> an ongoing notification per task (same id as
   its reminder), kept in sync by `Notifier.syncPinned` from `Alarms.rescheduleAll`; a silent "pin" alarm at the first
   reminder when no reminder alarm falls then; swiping it away (Android 14+) re-pins it via the delete intent.
+- Description (1.6): `Event.notes`, optional, edited under the content field; shown only on the task's page (not in
+  lists or notifications).
+- Undated main tasks (1.6): `Event.undated`, only while the task has subtasks (done ones count). Listed at the top of
+  today (Today page and the Schedule's today), no reminders, never overdue or pinned, no "postpone".
+  `datedWhenChildless` (run from `Alarms.rescheduleAll`) gives one a date again (next full hour, not before 09:00)
+  once its last subtask is gone; `Repo.makeSubtask`/`detach` reschedule for this.
 - List rows show title · [topic badge] · time, plus the date where the section doesn't give it. No repeat or
   reminder text in lists; those are on the task's page.
 

@@ -56,6 +56,15 @@ class EventStore private constructor(private val file: File) {
         return true
     }
 
+    /** Gives a date back to undated main tasks that no longer have subtasks. Returns true if any changed. */
+    @Synchronized
+    fun dateChildless(now: java.time.LocalDateTime): Boolean {
+        val fixed = io.github.qymartin.reinminder.logic.datedWhenChildless(state.value, now)
+        if (fixed == state.value) return false
+        save(fixed)
+        return true
+    }
+
     @Synchronized
     fun newId(): Long {
         val max = state.value.maxOfOrNull { it.id } ?: 0L

@@ -22,6 +22,7 @@ object Codec {
         put("important", e.important)
         put("alarmStyle", e.alarmStyle)
         put("notes", e.notes)
+        if (e.undated) put("undated", true)
         put("done", e.done)
         put("purge", e.purge)
         e.lastDoneOn?.let { put("lastDoneOn", it.toString()) }
@@ -48,6 +49,7 @@ object Codec {
             important = o.optBoolean("important", false),
             alarmStyle = o.optBoolean("alarmStyle", false),
             notes = o.optString("notes", ""),
+            undated = o.optBoolean("undated", false),
             done = o.optBoolean("done", false),
             purge = o.optBoolean("purge", false),
             lastDoneOn = o.optString("lastDoneOn", "").ifEmpty { null }?.let { LocalDate.parse(it) },
