@@ -1,8 +1,8 @@
-# Reinminder — notes for Claude
+# Reinminder — notes for coding agents
 
 Personal Android reminder app (Kotlin, Jetpack Compose, Material 3). The owner talks in Chinese; reply in Chinese.
-Design decisions live in the claude.ai Project "Calendar" (doc `claude/Reinminder-设计决策.md`); the UI follows the
-"Reinminder 界面" design canvas, which reuses the CrossSync palette. Same build/release setup as qymartin/CrossSync.
+Design decisions live in the ChatGPT Project "Reinminder" (file `Reinminder-设计决策.md`); the UI follows the
+"Reinminder 界面" design (file `Reinminder-1.0设计稿.png` there), which reuses the CrossSync palette. Same build/release setup as qymartin/CrossSync.
 
 ## Rules
 - Privacy: never add the INTERNET permission or any network/analytics/crash-reporting library. The manifest removes
